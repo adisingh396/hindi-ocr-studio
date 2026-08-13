@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+node_modules/
+.next/
+*.log
+.env
+.DS_Store
+backend/.venv/
+backend/models/
+backend/runtime/
+runtime/
