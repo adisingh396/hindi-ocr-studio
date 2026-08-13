@@ -83,3 +83,51 @@ class Store:
         with self._lk, _conn() as c:
             c.execute("DELETE FROM jobs WHERE id=?", (jid,))
             c.commit()
+
+
+class Mgr:
+    def __init__(self, pipe):
+        self.store = Store()
+        self.pipe = pipe
+        self._q = []
+        self._cur = None
+        self._cv = threading.Condition()
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def _loop(self):
+        while True:
+            with self._cv:
+                while not self._q:
+                    self._cv.wait()
+                jid, resume = self._q.pop(0)
+                self._cur = jid
+            try:
+                self._run(jid, resume)
+            except Exception as e:  # noqa: BLE001
+                self.store.update(jid, status="failed", error=str(e), stage="failed", finished=_now())
+            finally:
+                with self._cv:
+                    self._cur = None
+
+    def _run(self, jid, resume):
+        # pipeline not wired yet, just mark done
+        self.store.update(jid, status="processing", stage="loading", error=None, finished=None)
+        self.store.update(jid, status="done", stage="complete", progress=100.0, finished=_now())
+
+    def enqueue(self, name, upload):
+        job = self.store.create(name)
+        jd = Path(job["dir"])
+        (jd / "source").write_bytes(upload.read_bytes())
+        with self._cv:
+            self._q.append((job["id"], False))
+            self._cv.notify()
+        return job
+
+    def resume(self, jid):
+        job = self.store.get(jid)
+        if not job or job["status"] not in ("interrupted", "failed", "done"):
+            return False
+        with self._cv:
+            self._q.append((jid, True))
+            self._cv.notify()
+        return True
