@@ -3,11 +3,19 @@ import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 
 from . import config
 from .jobs import Mgr
 
 app = FastAPI(title="hindi ocr studio", version="0.1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 _mgr: Mgr | None = None
 
@@ -53,6 +61,14 @@ async def get_job(job_id: str):
     if not job:
         raise HTTPException(404, "job not found")
     return job
+
+
+@app.post("/api/jobs/{job_id}/resume")
+async def resume_job(job_id: str):
+    ok = get_mgr().resume(job_id)
+    if not ok:
+        raise HTTPException(409, "job is not resumable")
+    return {"ok": True}
 
 
 @app.delete("/api/jobs/{job_id}")
