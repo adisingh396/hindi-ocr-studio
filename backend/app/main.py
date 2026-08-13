@@ -1,7 +1,8 @@
+import asyncio
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 
 from . import config
 from .jobs import Mgr
@@ -63,3 +64,28 @@ async def delete_job(job_id: str):
 @app.get("/api/health")
 async def health():
     return {"ok": True}
+
+
+@app.websocket("/ws/jobs/{job_id}")
+async def job_ws(ws: WebSocket, job_id: str):
+    await ws.accept()
+    store = get_mgr().store
+    job = store.get(job_id)
+    if not job:
+        await ws.send_json({"type": "error", "error": "job not found"})
+        await ws.close()
+        return
+    q: asyncio.Queue = asyncio.Queue()
+    store.sub(job_id, q)
+    await ws.send_json({"type": "snapshot", "job": job})
+    try:
+        while True:
+            try:
+                ev = await asyncio.wait_for(q.get(), timeout=15)
+                await ws.send_json(ev)
+            except asyncio.TimeoutError:
+                await ws.send_json({"type": "ping"})
+    except WebSocketDisconnect:
+        pass
+    finally:
+        store.unsub(job_id, q)

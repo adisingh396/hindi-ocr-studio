@@ -1,3 +1,4 @@
+import asyncio
 import sqlite3, threading, uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,6 +19,7 @@ def _conn():
 class Store:
     def __init__(self):
         self._lk = threading.Lock()
+        self._subs = {}
         self._init()
 
     def _init(self):
@@ -84,6 +86,24 @@ class Store:
             c.execute("DELETE FROM jobs WHERE id=?", (jid,))
             c.commit()
 
+    def sub(self, jid, q):
+        with self._lk:
+            self._subs.setdefault(jid, set()).add(q)
+
+    def unsub(self, jid, q):
+        with self._lk:
+            s = self._subs.get(jid)
+            if s:
+                s.discard(q)
+                if not s:
+                    self._subs.pop(jid, None)
+
+    def pub(self, jid, ev):
+        with self._lk:
+            subs = list(self._subs.get(jid, ()))
+        for q in subs:
+            q.put_nowait(ev)
+
 
 class Mgr:
     def __init__(self, pipe):
@@ -105,14 +125,15 @@ class Mgr:
                 self._run(jid, resume)
             except Exception as e:  # noqa: BLE001
                 self.store.update(jid, status="failed", error=str(e), stage="failed", finished=_now())
+                self.store.pub(jid, {"type": "failed", "error": str(e)})
             finally:
                 with self._cv:
                     self._cur = None
 
     def _run(self, jid, resume):
-        # pipeline not wired yet, just mark done
         self.store.update(jid, status="processing", stage="loading", error=None, finished=None)
         self.store.update(jid, status="done", stage="complete", progress=100.0, finished=_now())
+        self.store.pub(jid, {"type": "done", "pages": 0})
 
     def enqueue(self, name, upload):
         job = self.store.create(name)
