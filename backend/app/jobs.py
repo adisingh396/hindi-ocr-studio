@@ -139,9 +139,13 @@ class Mgr:
     def _run(self, jid, resume):
         job = self.store.get(jid)
         jd = Path(job["dir"])
-        src = jd / "source"
+        ext = Path(job["name"]).suffix or ""
+        src = jd / f"source{ext}"
         if not src.exists():
-            raise FileNotFoundError(f"source missing: {src}")
+            cands = sorted(jd.glob("source*"))
+            if not cands:
+                raise FileNotFoundError(f"source missing: {src}")
+            src = cands[0]
         self.store.update(jid, status="processing", stage="loading", error=None, finished=None)
 
         def on_prog(page, total, stage, pct, text):
@@ -161,6 +165,12 @@ class Mgr:
             p = pd / f"{n:03d}.md"
             p.write_text(md, encoding="utf-8")
             pfiles.append(p.name)
+            imgs = out.get("page_images")
+            if imgs and n - 1 < len(imgs):
+                try:
+                    shutil.copyfile(imgs[n - 1], pd / f"{n:03d}.png")
+                except Exception:  # noqa: BLE001
+                    pass
             self.store.pub(jid, {"type": "page_done", "page": n, "pages": pfiles})
 
         (jd / "transcript.md").write_text(out["transcript"], encoding="utf-8")
@@ -171,7 +181,8 @@ class Mgr:
     def enqueue(self, name, upload):
         job = self.store.create(name)
         jd = Path(job["dir"])
-        (jd / "source").write_bytes(upload.read_bytes())
+        ext = upload.suffix or Path(name).suffix or ""
+        (jd / f"source{ext}").write_bytes(upload.read_bytes())
         with self._cv:
             self._q.append((job["id"], False))
             self._cv.notify()
