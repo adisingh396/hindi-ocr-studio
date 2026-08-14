@@ -265,3 +265,51 @@ class Corr:
                 )
             res += self.tok.batch_decode(gen, skip_special_tokens=True)
         return res
+
+
+class Pipe:
+    # progress(page,total,stage,pct,text) - stages: render/ocr/fixer/mt5/done/complete
+    def __init__(self, device="cuda", dict_path=None, model_dir=None,
+                 use_fixer=True, use_mt5=True, gate=None, batch=16, max_new=128):
+        self.paddle = Paddle()
+        self.fixer = Fixer(dict_path) if (use_fixer and dict_path) else None
+        self.mt5 = (Corr(model_dir, device=device, batch=batch, max_new=max_new,
+                         gate=config.GATE if gate is None else gate)
+                    if (use_mt5 and model_dir and Path(model_dir).exists()) else None)
+
+    def convert(self, src, progress=None):
+        src = Path(src)
+        t0 = time.perf_counter()
+
+        def emit(page, total, stage, pct, text=""):
+            if progress:
+                progress(page, total, stage, pct, text)
+
+        pngs = render_pages(src, config.RUN / "tmp" / "pages")
+        total = len(pngs)
+        emit(0, total, "render", 5, "")
+        emit(0, total, "ocr", 10, "")
+        lm, sm = self.paddle.run(pngs)
+
+        transcript, pages, imgs = [], [], []
+        for n, png in enumerate(pngs, start=1):
+            raw = "\n".join(lm[n - 1])
+            # pct monotonic per page, ui bar depends on it
+            emit(n, total, "fixer", (n - 1 + 0.3) / total * 100, raw)
+            if self.fixer:
+                raw = self.fixer.fix_text(raw)
+            emit(n, total, "mt5", (n - 1 + 0.6) / total * 100, raw)
+            if self.mt5:
+                raw = self.mt5.correct_text(raw, sm[n - 1] or None)
+            pages.append(raw)
+            transcript.append(raw)
+            imgs.append(png)
+            emit(n, total, "done", n / total * 100, raw)
+
+        emit(total, total, "complete", 100, "")
+        return {
+            "elapsed_s": time.perf_counter() - t0,
+            "pages": pages,
+            "transcript": "\n\n".join(transcript),
+            "page_images": imgs,
+        }
