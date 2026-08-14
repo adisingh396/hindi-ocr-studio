@@ -5,11 +5,19 @@ import json
 import os
 import re
 import subprocess
+import sys
+import time
 import unicodedata
 from pathlib import Path
 
+os.environ.setdefault("TORCH_COMPILE_DISABLE", "1")
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+
+import torch
+
 from . import config
 
+DEV = re.compile(r"[\u0900-\u097F]")
 DPI = 150
 
 # glyph confusions the fixer can trust
@@ -161,3 +169,99 @@ class Fixer:
     def fix_text(self, text):
         text = unicodedata.normalize("NFC", text)
         return "\n".join(self.fix_line(ln) for ln in text.splitlines())
+
+
+class Corr:
+    # prompt: "correct OCR: {line}" - training used no context
+    MIN_DEV = 0.5
+    MAX_LEN = 120
+    MAX_DIV = 0.2
+
+    def __init__(self, model_dir, device="cuda", batch=16, max_new=128, gate=1.0):
+        from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+
+        self.tok = AutoTokenizer.from_pretrained(str(model_dir), local_files_only=True)
+        self.model = AutoModelForSeq2SeqLM.from_pretrained(str(model_dir), local_files_only=True)
+        self.dev = device if (device == "cuda" and torch.cuda.is_available()) else "cpu"
+        self.model.to(self.dev).eval()
+        self.batch = batch
+        self.max_new = max_new
+        self.gate = gate  # skip lines paddle is confident about
+        self.rep_pen = 1.3
+        self.no_rep = 3
+
+    @staticmethod
+    def _dev_ratio(ln):
+        n_dev = len(DEV.findall(ln))
+        n_tot = len([ch for ch in ln if ch.isalpha()])
+        return n_dev / n_tot if n_tot else 0.0
+
+    @classmethod
+    def _chunks(cls, ln):
+        if len(ln) <= cls.MAX_LEN:
+            yield ln
+            return
+        pieces = re.split(r"(?<=[à¥¤.!?])\s+", ln)
+        for piece in pieces:
+            if len(piece) <= cls.MAX_LEN:
+                yield piece
+                continue
+            words = piece.split()
+            cur = ""
+            for w in words:
+                if len(cur) + len(w) + 1 <= cls.MAX_LEN:
+                    cur = (cur + " " + w).strip()
+                else:
+                    if cur:
+                        yield cur
+                    cur = w
+            if cur:
+                yield cur
+
+    def correct_text(self, text, scores=None):
+        lines = text.splitlines()
+        prompts, idxs = [], []
+        for i, ln in enumerate(lines):
+            if not DEV.search(ln):
+                continue
+            ln = ln.strip()
+            if not ln:
+                continue
+            if scores is not None and i < len(scores) and scores[i] >= self.gate:
+                continue
+            if self._dev_ratio(ln) < self.MIN_DEV:
+                continue
+            for chunk in self._chunks(ln):
+                prompts.append(f"correct OCR: {chunk}")
+                idxs.append(i)
+        if not prompts:
+            return text
+        from rapidfuzz.distance import Levenshtein
+
+        fixed = list(lines)
+        acc = {}
+        for i, src, out in zip(idxs, prompts, self._gen(prompts)):
+            src = src.removeprefix("correct OCR: ")
+            d = Levenshtein.distance(src, out) / max(len(src), 1)
+            if d <= self.MAX_DIV:
+                acc[i] = acc.get(i, "") + (" " if acc.get(i) else "") + out
+        for i, out in acc.items():
+            fixed[i] = out
+        return "\n".join(fixed)
+
+    def _gen(self, prompts):
+        res = []
+        for s in range(0, len(prompts), self.batch):
+            chunk = prompts[s:s + self.batch]
+            enc = self.tok(chunk, return_tensors="pt", padding=True,
+                           truncation=True, max_length=256)
+            enc = {k: v.to(self.dev) for k, v in enc.items()}
+            with torch.no_grad():
+                gen = self.model.generate(
+                    **enc,
+                    max_new_tokens=self.max_new,
+                    repetition_penalty=self.rep_pen,
+                    no_repeat_ngram_size=self.no_rep,
+                )
+            res += self.tok.batch_decode(gen, skip_special_tokens=True)
+        return res
