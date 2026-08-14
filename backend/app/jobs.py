@@ -1,5 +1,10 @@
 import asyncio
-import sqlite3, threading, uuid
+import json
+import shutil
+import sqlite3
+import threading
+import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -106,6 +111,7 @@ class Store:
 
 
 class Mgr:
+    # one job at a time - vram
     def __init__(self, pipe):
         self.store = Store()
         self.pipe = pipe
@@ -131,9 +137,36 @@ class Mgr:
                     self._cur = None
 
     def _run(self, jid, resume):
+        job = self.store.get(jid)
+        jd = Path(job["dir"])
+        src = jd / "source"
+        if not src.exists():
+            raise FileNotFoundError(f"source missing: {src}")
         self.store.update(jid, status="processing", stage="loading", error=None, finished=None)
-        self.store.update(jid, status="done", stage="complete", progress=100.0, finished=_now())
-        self.store.pub(jid, {"type": "done", "pages": 0})
+
+        def on_prog(page, total, stage, pct, text):
+            # persist at page boundaries so restart shows real progress
+            if stage in ("done", "complete"):
+                self.store.update(jid, stage=stage, pages_done=page, pages_total=total, progress=round(pct, 1))
+            else:
+                self.store.update(jid, stage=stage, pages_total=total, progress=round(pct, 1))
+            self.store.pub(jid, {"type": "progress", "page": page, "total": total, "stage": stage, "pct": round(pct, 1)})
+
+        out = self.pipe.convert(src, progress=on_prog)
+
+        pd = jd / "pages"
+        pd.mkdir(exist_ok=True)
+        pfiles = []
+        for n, md in enumerate(out["pages"], start=1):
+            p = pd / f"{n:03d}.md"
+            p.write_text(md, encoding="utf-8")
+            pfiles.append(p.name)
+            self.store.pub(jid, {"type": "page_done", "page": n, "pages": pfiles})
+
+        (jd / "transcript.md").write_text(out["transcript"], encoding="utf-8")
+        self.store.update(jid, status="done", stage="complete", progress=100.0,
+                          pages_total=len(out["pages"]), pages_done=len(out["pages"]), finished=_now())
+        self.store.pub(jid, {"type": "done", "elapsed_s": out["elapsed_s"], "pages": len(out["pages"])})
 
     def enqueue(self, name, upload):
         job = self.store.create(name)

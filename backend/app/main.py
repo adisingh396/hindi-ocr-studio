@@ -4,11 +4,13 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from . import config
 from .jobs import Mgr
+from .pipeline import Pipe
 
-app = FastAPI(title="hindi ocr studio", version="0.1.0")
+app = FastAPI(title="Hindi OCR Studio", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -17,13 +19,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+_pipe = None
 _mgr: Mgr | None = None
 
 
 def get_mgr() -> Mgr:
-    global _mgr
+    global _pipe, _mgr
     if _mgr is None:
-        _mgr = Mgr(pipe=None)
+        _pipe = Pipe(
+            device=config.DEVICE,
+            dict_path=config.DICT if config.USE_FIXER else None,
+            model_dir=config.MODEL if config.USE_MT5 else None,
+            use_fixer=config.USE_FIXER,
+            use_mt5=config.USE_MT5,
+        )
+        _mgr = Mgr(_pipe)
     return _mgr
 
 
@@ -60,6 +70,8 @@ async def get_job(job_id: str):
     job = get_mgr().store.get(job_id)
     if not job:
         raise HTTPException(404, "job not found")
+    d = Path(job["dir"])
+    job["pages"] = sorted(p.name for p in (d / "pages").glob("*.md")) if (d / "pages").exists() else []
     return job
 
 
@@ -77,9 +89,28 @@ async def delete_job(job_id: str):
     return {"ok": True}
 
 
+@app.get("/api/jobs/{job_id}/transcript")
+async def get_transcript(job_id: str):
+    d = job_dir(job_id)
+    p = d / "transcript.md"
+    if not p.exists():
+        raise HTTPException(404, "transcript not ready")
+    return FileResponse(p, media_type="text/markdown")
+
+
+@app.get("/api/jobs/{job_id}/pages/{page:path}")
+async def get_page_artifact(job_id: str, page: str):
+    d = job_dir(job_id) / "pages"
+    p = d / page
+    if not p.exists() or p.parent != d:
+        raise HTTPException(404, "page artifact not found")
+    media = "image/png" if p.suffix == ".png" else "text/markdown"
+    return FileResponse(p, media_type=media)
+
+
 @app.get("/api/health")
 async def health():
-    return {"ok": True}
+    return {"ok": True, "model_dir": str(config.MODEL), "mt5_available": config.MODEL.exists()}
 
 
 @app.websocket("/ws/jobs/{job_id}")
@@ -93,6 +124,7 @@ async def job_ws(ws: WebSocket, job_id: str):
         return
     q: asyncio.Queue = asyncio.Queue()
     store.sub(job_id, q)
+    # send current state first so a reconnecting client catches up
     await ws.send_json({"type": "snapshot", "job": job})
     try:
         while True:
