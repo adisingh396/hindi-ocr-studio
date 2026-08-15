@@ -2,8 +2,11 @@
 
 import { useRef, useState } from "react";
 
+const STAGES = ["queued", "loading", "render", "ocr", "fixer", "mt5", "done", "complete", "failed", "interrupted"];
+
 export default function Page() {
   const [busy, setBusy] = useState(false);
+  const [job, setJob] = useState(null);
   const input = useRef(null);
 
   async function onFile(f) {
@@ -12,11 +15,11 @@ export default function Page() {
     try {
       const fd = new FormData();
       fd.append("file", f);
-      // same-origin via next rewrites in next.config.mjs -> backend on :8077
       const r = await fetch("/api/jobs", { method: "POST", body: fd });
       if (!r.ok) throw new Error(`upload failed: http ${r.status}`);
       const j = await r.json();
-      console.log("job created", j);
+      const full = await (await fetch(`/api/jobs/${j.id}`)).json();
+      setJob(full);
     } catch (e) {
       console.error(e);
     } finally {
@@ -31,6 +34,19 @@ export default function Page() {
       <button disabled={busy} onClick={() => input.current?.click()}>
         {busy ? "uploading..." : "pick a file"}
       </button>
+
+      {job && (
+        <section className="job">
+          <div className="job-row">
+            <span>{job.name}</span>
+            <span className="stage">{job.stage ?? job.status}</span>
+          </div>
+          <div className="bar">
+            <div className="fill" style={{ width: `${job.progress ?? 0}%` }} />
+          </div>
+          <span className="pct">{Math.round(job.progress ?? 0)}%</span>
+        </section>
+      )}
     </main>
   );
 }

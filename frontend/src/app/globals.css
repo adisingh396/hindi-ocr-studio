@@ -9,3 +9,59 @@ body {
   color: #e3e3db;
   font-family: sans-serif;
 }
+
+main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+h1 {
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+button {
+  background: #ff6e14;
+  border: 0;
+  color: #000;
+  font: inherit;
+  font-weight: 700;
+  padding: 0.6rem 1.2rem;
+  cursor: pointer;
+}
+
+.job {
+  margin-top: 1.5rem;
+}
+
+.job-row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 0.4rem;
+}
+
+.stage {
+  color: #ff6e14;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+}
+
+.bar {
+  height: 10px;
+  background: #1c1c1c;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  background: #ff6e14;
+  transition: width 0.3s ease;
+}
+
+.pct {
+  color: #888;
+  font-size: 0.8rem;
+}
