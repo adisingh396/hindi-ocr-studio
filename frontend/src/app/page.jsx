@@ -47,6 +47,12 @@ export default function Page() {
     };
   }
 
+  async function copyTranscript() {
+    const r = await fetch(`/api/jobs/${job.id}/transcript`);
+    const txt = await r.text();
+    await navigator.clipboard.writeText(txt);
+  }
+
   return (
     <main>
       <h1>hindi ocr studio</h1>
@@ -65,6 +71,14 @@ export default function Page() {
             <div className="fill" style={{ width: `${job.progress ?? 0}%` }} />
           </div>
           <span className="pct">{Math.round(job.progress ?? 0)}%</span>
+          {job.status === "done" && (
+            <div className="actions">
+              <button onClick={copyTranscript}>copy transcript</button>
+              <a className="btn" href={`/api/jobs/${job.id}/transcript`} download>
+                download
+              </a>
+            </div>
+          )}
         </section>
       )}
 
