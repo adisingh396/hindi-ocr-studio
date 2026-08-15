@@ -4,10 +4,31 @@
   box-sizing: border-box;
 }
 
+html {
+  background: #000;
+}
+
 body {
   background: #000;
   color: #e3e3db;
-  font-family: sans-serif;
+  font-family: var(--font-body), sans-serif;
+}
+
+h1 {
+  font-family: var(--font-big), sans-serif;
+  font-weight: 900;
+  font-size: clamp(2.5rem, 6vw, 4.5rem);
+  line-height: 0.95;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+h2 {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  color: #888;
+  margin-bottom: 0.8rem;
 }
 
 main {
@@ -16,18 +37,15 @@ main {
   padding: 2rem;
 }
 
-h1 {
-  font-weight: 900;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
+header {
+  margin-bottom: 1.5rem;
 }
 
-h2 {
-  font-size: 1rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+.sub {
   color: #888;
-  margin-bottom: 0.8rem;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.85rem;
+  margin-top: 0.5rem;
 }
 
 button {
@@ -40,20 +58,30 @@ button {
   cursor: pointer;
 }
 
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .job {
   margin-top: 1.5rem;
+  border: 1px solid #1c1c1c;
+  padding: 1rem;
 }
 
 .job-row {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 0.4rem;
+  margin-bottom: 0.6rem;
+  gap: 1rem;
 }
 
 .stage {
   color: #ff6e14;
   text-transform: uppercase;
-  font-size: 0.8rem;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.75rem;
+  white-space: nowrap;
 }
 
 .bar {
@@ -71,6 +99,7 @@ button {
 
 .pct {
   color: #888;
+  font-family: var(--font-mono), monospace;
   font-size: 0.8rem;
 }
 
@@ -102,6 +131,8 @@ button {
   display: flex;
   justify-content: space-between;
   margin-bottom: 0.6rem;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.8rem;
 }
 
 .page-head a {
