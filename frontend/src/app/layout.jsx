@@ -1,20 +1,39 @@
-import { Big_Shoulders_Display, Geist_Mono, Space_Grotesk } from "next/font/google";
-
+import { Big_Shoulders, Geist_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 
-const big = Big_Shoulders_Display({ subsets: ["latin"], weight: "900", variable: "--font-big" });
-const body = Space_Grotesk({ subsets: ["latin"], variable: "--font-body" });
-const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
+const shoulders = Big_Shoulders({
+  weight: "900",
+  subsets: ["latin"],
+  variable: "--font-shoulders",
+  display: "swap",
+});
+
+const grotesk = Space_Grotesk({
+  weight: ["400", "500"],
+  subsets: ["latin"],
+  variable: "--font-grotesk",
+  display: "swap",
+});
+
+const geist = Geist_Mono({
+  weight: ["400", "500"],
+  subsets: ["latin"],
+  variable: "--font-geist",
+  display: "swap",
+});
 
 export const metadata = {
-  title: "hindi ocr studio",
-  description: "ocr + correct hindi documents",
+  title: "Hindi OCR Studio",
+  description:
+    "Real-time Hindi + English PDF OCR: PaddleOCR, SymSpell fixer and mT5 post-correction.",
 };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${big.variable} ${body.variable} ${mono.variable}`}>
-      <body>{children}</body>
+    <html lang="en">
+      <body className={`${shoulders.variable} ${grotesk.variable} ${geist.variable}`}>
+        {children}
+      </body>
     </html>
   );
 }
