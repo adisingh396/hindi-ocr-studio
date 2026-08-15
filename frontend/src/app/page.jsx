@@ -1,17 +1,29 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export default function Page() {
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState(null);
   const [pages, setPages] = useState([]);
+  const [history, setHistory] = useState([]);
   const input = useRef(null);
   const wsRef = useRef(null);
 
   useEffect(() => {
+    loadJobs();
     return () => wsRef.current?.close();
   }, []);
+
+  async function loadJobs() {
+    try {
+      const r = await fetch("/api/jobs");
+      const data = await r.json();
+      setHistory(data.jobs);
+    } catch (e) {
+      console.log("failed to load jobs", e);
+    }
+  }
 
   async function onFile(f) {
     if (!f) return;
@@ -24,11 +36,23 @@ export default function Page() {
       const j = await r.json();
       const full = await (await fetch(`/api/jobs/${j.id}`)).json();
       setJob(full);
+      setPages([]);
       connect(j.id);
+      loadJobs();
     } catch (e) {
       console.error(e);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function select(id) {
+    wsRef.current?.close();
+    const full = await (await fetch(`/api/jobs/${id}`)).json();
+    setJob(full);
+    setPages([]);
+    if (full.status === "processing" || full.status === "queued") {
+      connect(id);
     }
   }
 
@@ -42,7 +66,10 @@ export default function Page() {
         setJob((prev) => ({ ...(prev ?? {}), ...m.job, progress: m.job?.progress ?? m.pct ?? prev?.progress }));
       }
       if (m.type === "page_done") setPages(m.pages);
-      if (m.type === "done") setJob((prev) => ({ ...prev, status: "done", stage: "complete", progress: 100 }));
+      if (m.type === "done") {
+        setJob((prev) => ({ ...prev, status: "done", stage: "complete", progress: 100 }));
+        loadJobs();
+      }
       if (m.type === "failed") setJob((prev) => ({ ...prev, status: "failed", stage: "failed", error: m.error }));
     };
   }
@@ -94,6 +121,18 @@ export default function Page() {
               </div>
               <img src={`/api/jobs/${job?.id}/pages/${p.replace(".md", ".png")}`} alt={`page ${i + 1}`} />
             </article>
+          ))}
+        </section>
+      )}
+
+      {history.length > 0 && (
+        <section className="history">
+          <h2>history</h2>
+          {history.map((h) => (
+            <div key={h.id} className="hist-row" onClick={() => select(h.id)}>
+              <span>{h.name}</span>
+              <span className="stage">{h.status}</span>
+            </div>
           ))}
         </section>
       )}

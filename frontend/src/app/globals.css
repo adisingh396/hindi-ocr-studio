@@ -112,3 +112,19 @@ button {
   width: 100%;
   border: 1px solid #222;
 }
+
+.history {
+  margin-top: 2.5rem;
+}
+
+.hist-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid #1c1c1c;
+  cursor: pointer;
+}
+
+.hist-row:hover {
+  color: #ff6e14;
+}
