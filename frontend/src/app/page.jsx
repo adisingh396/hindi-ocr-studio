@@ -2,11 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const STAGES = ["queued", "loading", "render", "ocr", "fixer", "mt5", "done", "complete", "failed", "interrupted"];
-
 export default function Page() {
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState(null);
+  const [pages, setPages] = useState([]);
   const input = useRef(null);
   const wsRef = useRef(null);
 
@@ -42,6 +41,7 @@ export default function Page() {
       if (m.type === "snapshot" || m.type === "progress") {
         setJob((prev) => ({ ...(prev ?? {}), ...m.job, progress: m.job?.progress ?? m.pct ?? prev?.progress }));
       }
+      if (m.type === "page_done") setPages(m.pages);
       if (m.type === "done") setJob((prev) => ({ ...prev, status: "done", stage: "complete", progress: 100 }));
       if (m.type === "failed") setJob((prev) => ({ ...prev, status: "failed", stage: "failed", error: m.error }));
     };
@@ -65,6 +65,22 @@ export default function Page() {
             <div className="fill" style={{ width: `${job.progress ?? 0}%` }} />
           </div>
           <span className="pct">{Math.round(job.progress ?? 0)}%</span>
+        </section>
+      )}
+
+      {pages.length > 0 && (
+        <section className="pages">
+          <h2>pages</h2>
+          {pages.map((p, i) => (
+            <article key={p} className="page">
+              <div className="page-head">
+                <span>page {i + 1}</span>
+                <a href={`/api/jobs/${job?.id}/pages/${p}`}>md</a>
+                <a href={`/api/jobs/${job?.id}/pages/${p.replace(".md", ".png")}`}>png</a>
+              </div>
+              <img src={`/api/jobs/${job?.id}/pages/${p.replace(".md", ".png")}`} alt={`page ${i + 1}`} />
+            </article>
+          ))}
         </section>
       )}
     </main>
