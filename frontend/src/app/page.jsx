@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import Lenis from "lenis";
 
 export default function Page() {
   const [busy, setBusy] = useState(false);
@@ -9,10 +11,21 @@ export default function Page() {
   const [history, setHistory] = useState([]);
   const input = useRef(null);
   const wsRef = useRef(null);
+  const heroRef = useRef(null);
 
   useEffect(() => {
     loadJobs();
-    return () => wsRef.current?.close();
+    const lenis = new Lenis({ smoothWheel: true });
+    const raf = (t) => {
+      lenis.raf(t);
+      requestAnimationFrame(raf);
+    };
+    requestAnimationFrame(raf);
+    gsap.from(heroRef.current, { opacity: 0, y: 24, duration: 0.8, ease: "power3.out" });
+    return () => {
+      lenis.destroy();
+      wsRef.current?.close();
+    };
   }, []);
 
   async function loadJobs() {
@@ -56,6 +69,16 @@ export default function Page() {
     }
   }
 
+  async function resume(id) {
+    try {
+      await fetch(`/api/jobs/${id}/resume`, { method: "POST" });
+      setJob((prev) => ({ ...prev, status: "queued", stage: "queued", error: null }));
+      connect(id);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
   function connect(id) {
     wsRef.current?.close();
     const ws = new WebSocket(`/ws/jobs/${id}`);
@@ -82,7 +105,10 @@ export default function Page() {
 
   return (
     <main>
-      <h1>hindi ocr studio</h1>
+      <header ref={heroRef}>
+        <h1>hindi ocr studio</h1>
+        <p className="sub">pdf / image in, clean devanagari text out</p>
+      </header>
       <input ref={input} type="file" hidden onChange={(e) => onFile(e.target.files?.[0])} />
       <button disabled={busy} onClick={() => input.current?.click()}>
         {busy ? "uploading..." : "pick a file"}
@@ -105,6 +131,9 @@ export default function Page() {
                 download
               </a>
             </div>
+          )}
+          {(job.status === "interrupted" || job.status === "failed") && (
+            <button onClick={() => resume(job.id)}>resume</button>
           )}
         </section>
       )}
