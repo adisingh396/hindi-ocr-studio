@@ -63,8 +63,13 @@ export default function Page() {
     wsRef.current?.close();
     const full = await (await fetch(`/api/jobs/${id}`)).json();
     setJob(full);
-    setPages([]);
-    if (full.status === "processing" || full.status === "queued") {
+    // done jobs never fire ws events again, so load pages directly
+    if (full.status === "done") {
+      const r = await fetch(`/api/jobs/${id}`);
+      const data = await r.json();
+      setPages(data.pages ?? []);
+    } else {
+      setPages([]);
       connect(id);
     }
   }
