@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const STAGES = ["queued", "loading", "render", "ocr", "fixer", "mt5", "done", "complete", "failed", "interrupted"];
 
@@ -8,6 +8,11 @@ export default function Page() {
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState(null);
   const input = useRef(null);
+  const wsRef = useRef(null);
+
+  useEffect(() => {
+    return () => wsRef.current?.close();
+  }, []);
 
   async function onFile(f) {
     if (!f) return;
@@ -20,11 +25,26 @@ export default function Page() {
       const j = await r.json();
       const full = await (await fetch(`/api/jobs/${j.id}`)).json();
       setJob(full);
+      connect(j.id);
     } catch (e) {
       console.error(e);
     } finally {
       setBusy(false);
     }
+  }
+
+  function connect(id) {
+    wsRef.current?.close();
+    const ws = new WebSocket(`/ws/jobs/${id}`);
+    wsRef.current = ws;
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.type === "snapshot" || m.type === "progress") {
+        setJob((prev) => ({ ...(prev ?? {}), ...m.job, progress: m.job?.progress ?? m.pct ?? prev?.progress }));
+      }
+      if (m.type === "done") setJob((prev) => ({ ...prev, status: "done", stage: "complete", progress: 100 }));
+      if (m.type === "failed") setJob((prev) => ({ ...prev, status: "failed", stage: "failed", error: m.error }));
+    };
   }
 
   return (
