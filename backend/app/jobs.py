@@ -1,4 +1,5 @@
-import asyncio
+"""sqlite job registry + single worker + ws pub/sub. on boot, jobs stuck in
+queued/processing get marked interrupted so the frontend can offer a resume."""
 import json
 import shutil
 import sqlite3
