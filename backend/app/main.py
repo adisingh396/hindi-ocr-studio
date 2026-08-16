@@ -1,5 +1,4 @@
 import asyncio
-import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
@@ -26,6 +25,8 @@ _mgr: Mgr | None = None
 def get_mgr() -> Mgr:
     global _pipe, _mgr
     if _mgr is None:
+        print(f"[init] fixer={config.USE_FIXER} mt5={config.USE_MT5}")
+        print(f"[init] model: {config.MODEL} (exists={config.MODEL.exists()})")
         _pipe = Pipe(
             device=config.DEVICE,
             dict_path=config.DICT if config.USE_FIXER else None,
@@ -54,7 +55,7 @@ async def create_job(file: UploadFile = File(...)):
     data = await file.read()
     if not data:
         raise HTTPException(400, "empty file")
-    upload = config.UP / f"{uuid.uuid4().hex[:8]}{ext}"
+    upload = config.UP / f"{__import__('uuid').uuid4().hex[:8]}{ext}"
     upload.write_bytes(data)
     job = get_mgr().enqueue(file.filename, upload)
     return {"id": job["id"], "name": job["name"], "status": job["status"]}
