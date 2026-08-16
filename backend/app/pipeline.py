@@ -1,6 +1,4 @@
-# paddle -> symspell -> mt5. docling was dropped: heron layout model wants
-# transformers 5.x which breaks the mt5 corrector (4.48.x).
-import fitz
+"""paddle -> symspell -> mt5. same stack as ocr/run_pipeline.py"""
 import json
 import os
 import re
@@ -18,43 +16,21 @@ import torch
 from . import config
 
 DEV = re.compile(r"[\u0900-\u097F]")
-DPI = 150
 
 # glyph confusions the fixer can trust
 PAIRS = {
-    frozenset({"à¤¨", "à¤£"}),
-    frozenset({"à¤®", "à¤­"}),
-    frozenset({"à¤œ", "à¤"}),
-    frozenset({"à¤µ", "à¤¬"}),
-    frozenset({"à¤¸", "à¤¶"}),
-    frozenset({"à¤‡", "à¤ˆ"}),
-    frozenset({"à¤‰", "à¤Š"}),
-    frozenset({"à¤•", "à¤–"}),
-    frozenset({"à¤—", "à¤˜"}),
-    frozenset({"à¤¤", "à¤¦"}),
-    frozenset({"à¤š", "à¤›"}),
+    frozenset({"न", "ण"}),
+    frozenset({"म", "भ"}),
+    frozenset({"ज", "झ"}),
+    frozenset({"व", "ब"}),
+    frozenset({"स", "श"}),
+    frozenset({"इ", "ई"}),
+    frozenset({"उ", "ऊ"}),
+    frozenset({"क", "ख"}),
+    frozenset({"ग", "घ"}),
+    frozenset({"त", "द"}),
+    frozenset({"च", "छ"}),
 }
-
-
-def render_pages(src: Path, out_dir: Path):
-    out_dir.mkdir(parents=True, exist_ok=True)
-    if src.suffix.lower() == ".pdf":
-        doc = fitz.open(str(src))
-        out = []
-        for i, page in enumerate(doc, start=1):
-            pix = page.get_pixmap(dpi=DPI)
-            png = out_dir / f"{i:03d}.png"
-            pix.save(str(png))
-            out.append(png)
-        doc.close()
-        return out
-    # single image = one page
-    import PIL.Image
-
-    png = out_dir / "001.png"
-    with PIL.Image.open(src) as im:
-        im.convert("RGB").save(png, "PNG")
-    return [png]
 
 
 def _paddle_env():
@@ -72,6 +48,29 @@ def _paddle_env():
     else:
         env["PATH"] = sep.join(clean)
     return env
+
+
+def render_pages(src: Path, out_dir: Path, dpi: int = 150):
+    import fitz
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if src.suffix.lower() == ".pdf":
+        doc = fitz.open(str(src))
+        out = []
+        for i, page in enumerate(doc, start=1):
+            pix = page.get_pixmap(dpi=dpi)
+            png = out_dir / f"{i:03d}.png"
+            pix.save(str(png))
+            out.append(png)
+        doc.close()
+        return out
+    # single image = one page
+    import PIL.Image
+
+    png = out_dir / "001.png"
+    with PIL.Image.open(src) as im:
+        im.convert("RGB").save(png, "PNG")
+    return [png]
 
 
 class Paddle:
@@ -201,7 +200,7 @@ class Corr:
         if len(ln) <= cls.MAX_LEN:
             yield ln
             return
-        pieces = re.split(r"(?<=[à¥¤.!?])\s+", ln)
+        pieces = re.split(r"(?<=[।.!?])\s+", ln)
         for piece in pieces:
             if len(piece) <= cls.MAX_LEN:
                 yield piece
