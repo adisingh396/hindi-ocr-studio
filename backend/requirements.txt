@@ -1,12 +1,14 @@
-fastapi>=0.115
+﻿fastapi>=0.115
 uvicorn[standard]>=0.30
 python-multipart>=0.0.9
 websockets>=12
-# transformers 5.x stalls mt5 training and breaks generation, pin hard
+# transformers pinned on purpose - see README
 transformers==4.48.3
 tokenizers==0.21.4
-torch>=2.3
+torch>=2.4
+symspellpy>=6.7
+rapidfuzz>=3.10
+pillow>=10
+pydantic>=2.7
 pymupdf>=1.24
-symspellpy>=6.7.8
-rapidfuzz>=3.9
-pillow>=10.3
+# paddleocr is NOT here - runs in a separate venv, see config.py PAD_PY/PAD_SCRIPT
