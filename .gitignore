@@ -1,11 +1,21 @@
+# python
 __pycache__/
 *.pyc
+backend/.venv/
+.venv/
+
+# runtime state (jobs db, uploads, artifacts)
+backend/runtime/
+
+# model weights are ~1.1GB, not committed
+backend/models/
+
+# node
 node_modules/
 .next/
+out/
+
+# misc
 *.log
-.env
 .DS_Store
-backend/.venv/
-backend/models/
-backend/runtime/
-runtime/
+.env
