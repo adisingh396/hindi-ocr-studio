@@ -190,10 +190,12 @@ class Mgr:
         return job
 
     def resume(self, jid):
-        job = self.store.get(jid)
-        if not job or job["status"] not in ("interrupted", "failed", "done"):
-            return False
         with self._cv:
+            job = self.store.get(jid)
+            if not job or job["status"] not in ("interrupted", "failed", "done"):
+                return False
+            self.store.update(jid, status="queued", stage="queued", progress=0.0,
+                              pages_done=0, error=None, finished=None)
             self._q.append((jid, True))
             self._cv.notify()
         return True
